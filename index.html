@@ -119,7 +119,7 @@ const SUPABASE_URL = "https://udcifmhhsvqkwndqbxuy.supabase.co";
 const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVkY2lmbWhoc3Zxa3duZHFieHV5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1NDc0MjYsImV4cCI6MjExMzEyMzQyNn0.Gyo_m4E5PkqCbYXplUa1PDfplm8S_aRGq-0oL9iOi7w";
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON);
 
-const CATS = [["", "Tudo"], ["ia", "IA"], ["tecnologia", "Tecnologia"], ["games", "Games"], ["dados", "Dados"], ["saved", "🔖 Salvas"]];
+const CATS = [["", "Tudo"], ["ia", "IA"], ["tecnologia", "Tecnologia"], ["games", "Games"], ["dados", "Dados"], ["financas", "Finanças"], ["geral", "Geral"], ["saved", "🔖 Salvas"]];
 const DAYS = 7, PAGE = 30;
 const st = { cat: localStorage.cat || "", personal: localStorage.personal === "1", limit: PAGE,
   items: [], sources: {}, fb: {}, saved: {}, settings: {}, open: null };
