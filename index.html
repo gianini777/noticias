@@ -120,7 +120,7 @@ const SUPABASE_URL = "https://udcifmhhsvqkwndqbxuy.supabase.co";
 const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVkY2lmbWhoc3Zxa3duZHFieHV5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1NDc0MjYsImV4cCI6MjExMzEyMzQyNn0.Gyo_m4E5PkqCbYXplUa1PDfplm8S_aRGq-0oL9iOi7w";
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON);
 
-const CATS = [["", "Tudo"], ["ia", "IA"], ["tecnologia", "Tecnologia"], ["games", "Games"], ["dados", "Dados"], ["financas", "Finanças"], ["geral", "Geral"], ["saved", "🔖 Salvas"]];
+const CATS = [["", "Tudo"], ["ia", "IA"], ["tecnologia", "Tecnologia"], ["games", "Games"], ["dados", "Dados"], ["financas", "Finanças"], ["geral", "Geral"], ["analises", "Análises"], ["saved", "🔖 Salvas"]];
 const DAYS = 7, PAGE = 30;
 const st = { cat: localStorage.cat || "", personal: localStorage.personal === "1", limit: PAGE,
   items: [], sources: {}, fb: {}, saved: {}, settings: {}, open: null };
@@ -169,18 +169,21 @@ async function load() {
   $("#app").innerHTML = `<div class="empty">Carregando…</div>`;
   const since = new Date(Date.now() - DAYS * 864e5).toISOString();
   const cols = "id,url,source_id,published_at,fetched_at,title,title_pt,summary_pt,image,category,topic,angle,haiku_score,general_score,story_id";
-  const [items, savedItems, sources, fb, saved, settings] = await Promise.all([
+  const since21 = new Date(Date.now() - 21 * 864e5).toISOString();  // Análises valem 3 semanas
+  const [items, analyses, savedItems, sources, fb, saved, settings] = await Promise.all([
     sb.from("news_items").select(cols).not("haiku_score", "is", null).gte("published_at", since)
       .order("published_at", { ascending: false }).limit(600),
+    sb.from("news_items").select(cols).not("haiku_score", "is", null).eq("category", "analises")
+      .gte("published_at", since21).order("published_at", { ascending: false }).limit(100),
     sb.from("news_saved").select(`item_id, news_items(${cols})`),
     sb.from("news_sources").select("id,name"),
     sb.from("news_feedback").select("item_id,value"),
     sb.from("news_saved").select("item_id"),
     sb.from("news_settings").select("key,value"),
   ]);
-  const err = [items, savedItems, sources, fb, saved, settings].find((r) => r.error);
+  const err = [items, analyses, savedItems, sources, fb, saved, settings].find((r) => r.error);
   if (err) return ($("#app").innerHTML = `<div class="empty">Erro: ${esc(err.error.message)}</div>`);
-  const byId = new Map(items.data.map((i) => [i.id, i]));
+  const byId = new Map([...items.data, ...analyses.data].map((i) => [i.id, i]));
   for (const s of savedItems.data) if (s.news_items && !byId.has(s.item_id)) byId.set(s.item_id, s.news_items);
   st.items = [...byId.values()];
   st.sources = Object.fromEntries(sources.data.map((s) => [s.id, s.name]));
