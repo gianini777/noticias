@@ -133,11 +133,24 @@ export function seCobrar(r, preco) {
 
 const semAcento = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-/** Peças em que aparecem todas as palavras, em qualquer campo e sem ligar para acento; assunto vazio = todos. */
-export function buscar(pecas, texto = "", assunto = "") {
+/** Peças em que aparecem todas as palavras, em qualquer campo e sem ligar para acento; tipo vazio = todos. */
+export function buscar(pecas, texto = "", tipo = "") {
   const palavras = semAcento(texto).split(/[\s-]+/).filter(Boolean);
-  return pecas.filter((p) => (!assunto || p.assunto === assunto) && palavras.every((w) =>
+  return pecas.filter((p) => (!tipo || p.tipo === tipo) && palavras.every((w) =>
     semAcento([p.nome, p.slug, p.assunto, p.tipo, p.tema, ...(p.apelidos || [])].join(" ")).includes(w)));
+}
+
+const definido = (x) => (x && x !== "a definir" ? x : "");
+const ordem = (a, b) => a.localeCompare(b, "pt-BR");
+
+/** Assunto > tema > peça, em ordem alfabética. Peça sem tema fica solta no assunto; "" (sem assunto) vai por último. */
+export function arvore(pecas) {
+  const nomes = (campo, l) => [...new Set(l.map((p) => definido(p[campo])))].sort((a, b) => !a - !b || ordem(a, b));
+  const de = (campo, valor, l) => l.filter((p) => definido(p[campo]) === valor).sort((a, b) => ordem(a.nome || a.slug, b.nome || b.slug));
+  return nomes("assunto", pecas).map((assunto) => {
+    const l = de("assunto", assunto, pecas);
+    return { nome: assunto, total: l.length, temas: nomes("tema", l).filter(Boolean).map((tema) => ({ nome: tema, pecas: de("tema", tema, l) })), soltas: de("tema", "", l) };
+  });
 }
 
 /** O que pode ir para o cliente: nunca custo, lucro ou taxa. */
