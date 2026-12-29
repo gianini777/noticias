@@ -61,7 +61,7 @@ async function carregar() {
     const demora = new Promise((_, nao) => setTimeout(() => nao(new Error("sem conexão.")), 5000));
     const [custos, pecas] = (await Promise.race([demora, Promise.all([
       b.from("mimo_custos").select("chave,valor,origem,nota,atualizado_em"),
-      b.from("mimo_pecas").select("slug,nome,pode_vender,gramas,minutos").order("nome"),
+      b.from("mimo_pecas").select("slug,nome,pode_vender,gramas,minutos,assunto,tipo,tema,apelidos,miniatura,arquivos_3d").order("nome"),
     ])])).map(ver);
     if (!custos.length) throw Object.assign(new Error("Este e-mail não tem acesso aos custos."), { rede: false });
     const d = { custos: Object.fromEntries(custos.map(({ chave, ...c }) => [chave, c])), pecas };

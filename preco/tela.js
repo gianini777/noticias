@@ -51,11 +51,47 @@ function lista(rotulo, opcoes, valor, aoMudar) {
   por(valor); abrir(false);
   return el;
 }
+const mini = (p) => (/^data:image\/webp;base64,[\w+/=]+$/.test(p?.miniatura || "") ? h("img.pc-mini", { src: p.miniatura, alt: "" })
+  : h("span.pc-mini", { "aria-hidden": "true" }, p ? (p.nome || p.slug)[0].toUpperCase() : "+"));
+const categorias = (p) => [p.assunto, p.tipo, p.tema].filter((x) => x && x !== "a definir").join(" · ") || "sem categoria";
+
+/** Escolha da peça com foto, busca e filtro por assunto. filtro = { texto, assunto } sobrevive ao fechar. */
+function seletor(pecas, slug, filtro, aoEscolher) {
+  const p = pecas.find((x) => x.slug === slug);
+  const botao = h("button.pc-peca", { type: "button", "aria-haspopup": "dialog", "aria-label": `Peça: ${p ? p.nome || p.slug : "outra"}. Trocar`, onclick: () => abrir(menu.hidden) }, mini(p),
+    h("span", {}, h("b", {}, p ? p.nome || p.slug : "Outra peça"), h("small", {}, p ? categorias(p) : "digite peso e tempo")), h("i", { "aria-hidden": "true" }, "▾"));
+  const busca = h("input", { type: "search", placeholder: "Buscar: nome, tema, apelido…", "aria-label": "Buscar peça", autocomplete: "off", enterkeyhint: "search",
+    oninput: () => { filtro.texto = busca.value; listar(); }, onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); grade.querySelector("[data-slug]")?.click(); } } });
+  busca.value = filtro.texto;
+  const chips = h("div.pc-chips", { role: "group", "aria-label": "Assunto" }), grade = h("div.pc-pecas"), conta = h("small", { role: "status" });
+  const menu = h("div.pc-opcoes.pc-catalogo", { role: "dialog", "aria-label": "Escolher peça", hidden: true }, busca, chips, conta, grade);
+  const el = h("div.pc-lista", { onkeydown: (e) => { if (e.key === "Escape") { abrir(false); botao.focus(); } } }, botao, menu);
+  const assuntos = [...new Set(pecas.map((x) => x.assunto).filter((x) => x && x !== "a definir"))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  if (pecas.some((x) => !x.assunto || x.assunto === "a definir")) assuntos.push("a definir");
+  if (!assuntos.includes(filtro.assunto)) filtro.assunto = "";
+  function listar() {
+    chips.replaceChildren(...["", ...assuntos].map((a) => h("button", { type: "button", "aria-pressed": String(a === filtro.assunto),
+      onclick: () => { filtro.assunto = a; listar(); } }, a === "" ? "Tudo" : a === "a definir" ? "Sem assunto" : a)));
+    const l = P.buscar(pecas.map((x) => ({ ...x, assunto: x.assunto || "a definir" })), filtro.texto, filtro.assunto);
+    conta.textContent = l.length ? `${l.length} ${l.length > 1 ? "peças" : "peça"}` : "Nenhuma peça assim. Tente outra palavra ou toque em Tudo.";
+    grade.replaceChildren(...l.map((x) => h("button.pc-peca", { type: "button", "data-slug": x.slug, "aria-current": x.slug === slug && "true", onclick: () => aoEscolher(x.slug) }, mini(x),
+      h("span", {}, h("b", {}, x.nome || x.slug), h("small", {}, categorias(x)), h("small", {}, [x.gramas && x.minutos ? `${br(x.gramas)} g, ${P.tempo(x.minutos)}` : "sem peso e tempo", !x.arquivos_3d && "sem arquivo 3D"].filter(Boolean).join(" · "))))),
+    h("button.pc-peca", { type: "button", onclick: () => aoEscolher("") }, mini(null), h("span", {}, h("b", {}, "Outra peça"), h("small", {}, "digite peso e tempo"))));
+  }
+  function abrir(sim) {
+    menu.hidden = !sim;
+    botao.setAttribute("aria-expanded", String(sim));
+    if (sim) { listar(); grade.scrollTop = 0; }
+  }
+  el.fechar = () => abrir(false);
+  return el;
+}
 document.addEventListener("pointerdown", (e) => document.querySelectorAll(".pc-lista").forEach((l) => l.contains(e.target) || l.fechar?.()));
 
 export async function montarTela(el, adaptador) {
   el.classList.add("preco");
   let dados = null, atual = null, ocupado = false;
+  const filtro = { texto: "", assunto: "" };
   const est = { peca: "", quantidade: "1", tamanho: "", gramas: "", tempo: "", lucro: "", outros: "", outros_nome: "", cobrar: "", aberta: false };
 
   const falha = (e) => el.replaceChildren(h("div.pc-vazio", { role: "alert" }, h("p", {}, e.message ? e.message[0].toUpperCase() + e.message.slice(1) : "Não consegui ler os custos."), h("button", { onclick: iniciar }, "Tentar de novo")));
@@ -109,7 +145,7 @@ export async function montarTela(el, adaptador) {
       est.quantidade = i.value = String(Math.max(1, (Number.isInteger(n) ? n : 1) + d));
       conta();
     };
-    const sel = lista("Peça", [["", "Outra peça (digitar)"], ...dados.pecas.map((p) => [p.slug, p.nome || p.slug])], est.peca, (v) => { escolher(v); calculadora(); });
+    const sel = seletor(dados.pecas, est.peca, filtro, (v) => { escolher(v); calculadora(); });
     const p = peca();
     const lucroPadrao = dados.custos.lucro_pct?.valor;
 

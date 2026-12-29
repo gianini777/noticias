@@ -131,6 +131,15 @@ export function seCobrar(r, preco) {
     hora: r.minutos_trabalho ? centavos((lucro + r.trabalho) / (r.minutos_trabalho / 60)) : null };
 }
 
+const semAcento = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Peças em que aparecem todas as palavras, em qualquer campo e sem ligar para acento; assunto vazio = todos. */
+export function buscar(pecas, texto = "", assunto = "") {
+  const palavras = semAcento(texto).split(/[\s-]+/).filter(Boolean);
+  return pecas.filter((p) => (!assunto || p.assunto === assunto) && palavras.every((w) =>
+    semAcento([p.nome, p.slug, p.assunto, p.tipo, p.tema, ...(p.apelidos || [])].join(" ")).includes(w)));
+}
+
 /** O que pode ir para o cliente: nunca custo, lucro ou taxa. */
 export function textoCliente(r, nome, preco = r.direto) {
   return `${nome || "Peça"}${r.quantidade > 1 ? ` (${r.quantidade} unidades)` : ""}: ${reais(preco)}\nFrete estimado: ${reais(r.frete)} (confirmo com o seu CEP)`;
