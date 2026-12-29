@@ -1,0 +1,62 @@
+/* Calculadora de preço. As cores vêm da página (--panel ou --card, --line, --text, --muted, --accent). */
+.preco { --pc-fundo: var(--panel, var(--card)); --pc-campo: var(--panel-2, var(--card2)); --pc-alerta: var(--your-turn, var(--amber)); --pc-ruim: var(--permission, var(--bad));
+  container-type: inline-size; color: var(--text); font-variant-numeric: tabular-nums; }
+.preco *, .preco *::before { box-sizing: border-box; }
+.preco .pc-cartao { background: var(--pc-fundo); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-bottom: 12px; min-width: 0; }
+.preco h3 { margin: 0 0 8px; font-size: 17px; font-weight: 600; }
+.preco p { margin: 0; }
+.preco button, .preco input, .preco select { font: inherit; color: var(--text); background: var(--pc-campo); border: 1px solid var(--line); border-radius: 10px; min-height: 48px; width: 100%; padding: 0 12px; }
+.preco input, .preco select { font-size: 17px; }
+.preco button { cursor: pointer; font-weight: 600; }
+.preco button:disabled { opacity: .45; cursor: default; }
+.preco :is(button, input, select, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.preco .pc-entradas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: start; }
+.preco .largo { grid-column: 1 / -1; }
+.preco .pc-campo { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; min-width: 0; }
+.preco .pc-campo > :is(span, label) { color: var(--muted); font-size: 14px; }
+.preco .pc-campo.erro input { border-color: var(--pc-ruim); }
+.preco .pc-passo, .preco .pc-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.preco .pc-passo input { text-align: center; padding: 0 4px; }
+.preco .pc-passo button { font-size: 22px; padding: 0; }
+.preco .pc-seg button[aria-pressed="true"], .preco .pc-principal { background: var(--accent); border-color: var(--accent); color: #08111f; }
+.preco .pc-linha { display: grid; grid-template-columns: minmax(0, 1fr) auto 92px; gap: 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.preco .pc-linha > b { grid-column: 3; text-align: right; font-weight: 600; white-space: nowrap; }
+.preco summary { cursor: pointer; list-style: none; }
+.preco summary::-webkit-details-marker { display: none; }
+.preco summary > span::after { content: " ▾"; color: var(--muted); }
+.preco details[open] summary > span::after { content: " ▴"; }
+.preco .pc-parte { padding: 5px 0 5px 16px; color: var(--muted); }
+.preco .pc-origem { font-style: normal; font-size: 13px; color: var(--muted); }
+.preco .pc-origem.pc-est { color: var(--pc-alerta); }
+.preco .pc-total { font-size: 19px; font-weight: 700; }
+.preco .pc-total > b { font-weight: 700; }
+.preco .pc-precos { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; }
+.preco .pc-preco { display: flex; flex-direction: column; min-width: 0; }
+.preco .pc-preco > span, .preco small { color: var(--muted); font-size: 13.5px; }
+.preco .pc-preco > b { font-size: 25px; line-height: 1.2; white-space: nowrap; }
+.preco .pc-preco.forte > b { color: var(--accent); font-size: 32px; }
+.preco .pc-cobrar { margin-top: 14px; }
+.preco .pc-teste { min-height: 24px; padding-top: 6px; }
+.preco :is(.pc-teste.ruim, .pc-erro) { color: var(--pc-ruim); }
+.preco .pc-aviso { color: var(--pc-alerta); font-size: 15px; margin-bottom: 8px; }
+.preco .pc-acoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.preco .pc-principal { grid-column: 1 / -1; }
+.preco .pc-msg { white-space: pre-line; color: var(--muted); font-size: 14px; }
+.preco .pc-acoes + .pc-msg { padding: 8px 0; }
+.preco .pc-vazio { padding: 48px 16px; text-align: center; color: var(--muted); }
+.preco .pc-vazio button { max-width: 240px; margin-top: 14px; }
+.preco .pc-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
+.preco .pc-topo h3 { margin: 0; }
+.preco .pc-topo button { width: auto; }
+.preco .pc-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.preco .pc-custo { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.preco .pc-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: auto; }
+.preco .pc-faixa { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; grid-column: 1 / -1; }
+.preco .pc-faixa i { min-height: 48px; display: grid; place-items: center; }
+.preco .pc-fim { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* tela larga e baixa: três colunas, cada uma rola sozinha */
+@container (min-width: 1100px) {
+  .preco .pc-grade .largo { grid-column: span 2; }
+  .preco .pc-cartao { margin: 0; overflow-y: auto; scrollbar-width: thin; padding: 18px 20px; }
+}

@@ -236,6 +236,7 @@ function render() {
   $("#app").innerHTML = `
     <header>
       <div class="top"><h1>📰 Notícias</h1>
+        <a class="icon-btn" href="preco.html" style="color:inherit;text-decoration:none">Preço</a>
         <button class="icon-btn" id="reload" aria-label="Recarregar">↻</button>
         <button class="icon-btn" id="out" aria-label="Sair">Sair</button></div>
       <div class="status">${esc(last)} · últimos ${DAYS} dias</div>
@@ -246,7 +247,7 @@ function render() {
       ${list.length > st.limit ? `<button class="show-more" id="more">Mostrar mais (${list.length - st.limit})</button>` : ""}
     </main>`;
   $("#reload").onclick = load;
-  $("#out").onclick = async () => { await sb.auth.signOut(); loginView(); };
+  $("#out").onclick = async () => { localStorage.removeItem("mimo-preco"); await sb.auth.signOut(); loginView(); };
   $("#personal").onchange = (e) => { st.personal = e.target.checked; localStorage.personal = st.personal ? "1" : "0"; render(); };
   for (const b of document.querySelectorAll(".chip")) b.onclick = () => { st.cat = b.dataset.cat; localStorage.cat = st.cat; st.limit = PAGE; render(); scrollTo(0, 0); };
   if ($("#more")) $("#more").onclick = () => { st.limit += PAGE; render(); };

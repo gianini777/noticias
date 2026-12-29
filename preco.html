@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1116">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex, nofollow">
+<title>Preço</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏷️</text></svg>">
+<link rel="stylesheet" href="preco/tela.css">
+<style>
+  :root {
+    --bg: #0e1116; --card: #161b23; --card2: #1d2430; --line: #262f3d;
+    --text: #e8edf4; --muted: #93a0b3; --accent: #6aa8ff; --bad: #f2777a; --amber: #f0b45a;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 21px; margin: 0; flex: 1; }
+  header a { color: var(--text); text-decoration: none; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 15px; }
+  main { max-width: 760px; margin: 0 auto; padding: 12px 12px calc(30px + env(safe-area-inset-bottom, 0px)); }
+  .login { max-width: 380px; margin: 14vh auto 0; text-align: center; color: var(--muted); }
+  .login input, .login button { font: inherit; width: 100%; padding: 12px; border-radius: 10px; margin-top: 12px; }
+  .login input { border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  .login button { border: 0; background: var(--accent); color: #08111f; font-weight: 600; }
+</style>
+</head>
+<body>
+<header><h1>Preço</h1><a href="./">Notícias</a></header>
+<main id="app"></main>
+
+<script type="module">
+import { montarTela } from "./preco/tela.js";
+
+// Chave pública (anon): só funciona junto com o login; o RLS libera apenas usuários da tabela allowed_users.
+// Esta página é pública: nenhum custo, margem ou taxa pode aparecer aqui.
+const SUPABASE_URL = "https://udcifmhhsvqkwndqbxuy.supabase.co";
+const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVkY2lmbWhoc3Zxa3duZHFieHV5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1NDc0MjYsImV4cCI6MjExMzEyMzQyNn0.Gyo_m4E5PkqCbYXplUa1PDfplm8S_aRGq-0oL9iOi7w";
+const app = document.getElementById("app"), GUARDADO = "mimo-preco";
+
+let sb = null;
+async function banco() {
+  if (sb) return sb;
+  try {
+    const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
+    return (sb = createClient(SUPABASE_URL, SUPABASE_ANON));
+  } catch { throw new Error("sem conexão."); }
+}
+/** Resposta do Supabase -> dados, ou erro com .rede quando o servidor nem respondeu. */
+function ver({ data, error, status }) {
+  if (!error) return data;
+  throw Object.assign(new Error(status ? `o banco respondeu ${status}.` : "sem conexão."), { rede: !status });
+}
+
+async function carregar() {
+  try {
+    const b = await banco();
+    // o supabase-js insiste por vários segundos quando a rede some; depois de 5 s vale a cópia
+    const demora = new Promise((_, nao) => setTimeout(() => nao(new Error("sem conexão.")), 5000));
+    const [custos, pecas] = (await Promise.race([demora, Promise.all([
+      b.from("mimo_custos").select("chave,valor,origem,nota,atualizado_em"),
+      b.from("mimo_pecas").select("slug,nome,pode_vender,gramas,minutos").order("nome"),
+    ])])).map(ver);
+    if (!custos.length) throw Object.assign(new Error("Este e-mail não tem acesso aos custos."), { rede: false });
+    const d = { custos: Object.fromEntries(custos.map(({ chave, ...c }) => [chave, c])), pecas };
+    try { localStorage.setItem(GUARDADO, JSON.stringify({ quando: new Date().toISOString(), ...d })); } catch { /* sem espaço: segue sem cópia */ }
+    return d;
+  } catch (e) {
+    if (e.rede === false) throw e;
+    let g = null;
+    try { g = JSON.parse(localStorage.getItem(GUARDADO)); } catch { /* cópia estragada */ }
+    if (!g) throw new Error("Sem conexão e sem custos guardados neste celular. Conecte para calcular.");
+    return { custos: g.custos, pecas: g.pecas, copia_de: g.quando };
+  }
+}
+
+const abrir = () => montarTela(app, {
+  carregar,
+  salvarCusto: async (chave, valor, origem) => {
+    const l = ver(await (await banco()).from("mimo_custos").update({ valor, origem }).eq("chave", chave).select("valor,origem,nota,atualizado_em"));
+    if (!l.length) throw new Error("sem permissão para mudar este custo.");
+    return l[0];
+  },
+  salvarCalculo: async (c) => { ver(await (await banco()).from("mimo_precos").insert(c)); },
+  mudou: () => scrollTo(0, 0),
+});
+
+function entrar() {
+  app.innerHTML = `<form class="login"><p>Entre com o mesmo e-mail das Notícias. O link abre as Notícias; de lá, toque em Preço.</p>
+    <input type="email" autocomplete="email" placeholder="seu e-mail" aria-label="E-mail" required><button>Enviar link</button><p role="status"></p></form>`;
+  const f = app.firstChild, [email, botao] = f.elements;
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    botao.disabled = true;
+    const { error } = await sb.auth.signInWithOtp({ email: email.value.trim(), options: { emailRedirectTo: new URL("./", location.href).href } });
+    f.lastChild.textContent = error ? `Não deu: ${error.message}` : "Pronto! Abra o link que chegou no seu e-mail.";
+    botao.disabled = false;
+  };
+}
+
+try {
+  const { data: { session }, error } = await (await banco()).auth.getSession();
+  session || error ? abrir() : entrar();  // error: sem rede para renovar a sessão; a tela usa a cópia
+} catch { abrir(); }
+</script>
+</body>
+</html>
