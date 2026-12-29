@@ -8,7 +8,8 @@ const NOMES = {
   maquina_hora: ["Desgaste da máquina", "R$/h"], falha_pct: ["Reserva para falhas", "%"], trabalho_hora: ["Seu trabalho", "R$/h"],
   trabalho_min: ["Trabalho por pedido", "min"], trabalho_min_extra: ["Trabalho por peça a mais", "min"], lucro_pct: ["Lucro sobre o custo", "%"],
   frete_P: ["Frete P", "R$"], frete_M: ["Frete M", "R$"], frete_G: ["Frete G", "R$"],
-  embalagem_P: ["Embalagem P", "R$"], embalagem_M: ["Embalagem M", "R$"], embalagem_G: ["Embalagem G", "R$"], shopee: ["Taxas da Shopee", ""],
+  embalagem_P: ["Embalagem P", "R$"], embalagem_M: ["Embalagem M", "R$"], embalagem_G: ["Embalagem G", "R$"],
+  caixa_P: ["Caixa P", "cm"], caixa_M: ["Caixa M", "cm"], caixa_G: ["Caixa G", "cm"], shopee: ["Taxas da Shopee", ""],
 };
 const br = (n) => (n === null || n === undefined ? "" : String(n).replace(".", ","));
 const quando = (iso) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -21,6 +22,36 @@ function h(tag, at = {}, ...filhos) {
   e.append(...filhos.flat().filter((f) => f !== null && f !== undefined && f !== false));
   return e;
 }
+
+/**
+ * Lista desenhada na página. O <select> do sistema fecha sozinho quando a janela perde o foco, e o painel
+ * perde o foco a cada toque (touch_guard). Esta só fecha ao escolher, tocar fora ou apertar Esc.
+ */
+function lista(rotulo, opcoes, valor, aoMudar) {
+  const texto = h("span", {}), botao = h("button", { type: "button", "aria-haspopup": "listbox", "aria-label": rotulo }, texto, h("i", { "aria-hidden": "true" }, "▾"));
+  const itens = opcoes.map(([v, t]) => h("button", { type: "button", role: "option", onclick: () => { por(v); abrir(false); botao.focus(); aoMudar?.(v); } }, t));
+  const menu = h("div.pc-opcoes", { role: "listbox", "aria-label": rotulo, hidden: true }, itens);
+  const el = h("div.pc-lista", { onkeydown: (e) => {
+    if (e.key === "Escape") { abrir(false); botao.focus(); }
+    const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    abrir(true);
+    const i = itens.indexOf(document.activeElement);
+    itens[i < 0 ? Math.max(0, opcoes.findIndex(([v]) => v === el.valor)) : (i + d + itens.length) % itens.length].focus();
+  } }, botao, menu);
+  function por(v) {
+    el.valor = v;
+    texto.textContent = opcoes.find(([o]) => o === v)?.[1] ?? "";
+    itens.forEach((b, i) => b.setAttribute("aria-selected", String(opcoes[i][0] === v)));
+  }
+  function abrir(sim) { menu.hidden = !sim; botao.setAttribute("aria-expanded", String(sim)); if (sim) menu.scrollTop = (itens.find((b) => b.getAttribute("aria-selected") === "true")?.offsetTop ?? 0) - 96; }
+  botao.addEventListener("click", () => abrir(menu.hidden));
+  el.por = por; el.fechar = () => abrir(false);
+  por(valor); abrir(false);
+  return el;
+}
+document.addEventListener("pointerdown", (e) => document.querySelectorAll(".pc-lista").forEach((l) => l.contains(e.target) || l.fechar?.()));
 
 export async function montarTela(el, adaptador) {
   el.classList.add("preco");
@@ -50,6 +81,24 @@ export async function montarTela(el, adaptador) {
   function calculadora() {
     const linhas = h("div.pc-linhas"), precos = h("div.pc-precos"), msg = h("p.pc-msg", { role: "status" });
     const caixas = h("div.pc-seg", { role: "group", "aria-label": "Tamanho da caixa" });
+    // segurar P, M ou G mostra a caixa; soltar esconde e não troca a escolha
+    const ficha = h("div.pc-ficha", { role: "status", hidden: true });
+    let espera = 0, segurou = false;
+    const soltar = () => { clearTimeout(espera); ficha.hidden = true; };
+    function segurar(t) {
+      soltar();
+      segurou = false;
+      espera = setTimeout(() => {
+        segurou = true;
+        const m = dados.custos[`caixa_${t}`], e = dados.custos[`embalagem_${t}`], f = dados.custos[`frete_${t}`];
+        ficha.replaceChildren(h("b", {}, m ? `Caixa ${t}: ${["c", "l", "a"].map((k) => br(m.valor[k])).join(" × ")} cm` : `Caixa ${t}: sem medidas cadastradas`),
+          h("span", {}, `Usada para ${{ P: "1 peça", M: "2 a 3 peças", G: "4 peças ou mais" }[t]}${m ? ` (medida: ${m.origem})` : ""}`),
+          h("span", {}, `Embalagem ${P.reais(Object.values(e.valor).reduce((a, b) => a + b, 0))}, frete ${P.reais(f.valor)}`));
+        ficha.hidden = false;
+      }, 350);
+    }
+    for (const ev of ["pointerup", "pointercancel", "pointerleave"]) caixas.addEventListener(ev, soltar);
+    caixas.addEventListener("contextmenu", (e) => e.preventDefault());
     const entrada = (chave, rotulo, at = {}) => {
       const i = h("input", { id: `pc-${chave}`, autocomplete: "off", inputmode: "decimal", ...at, oninput: () => { est[chave] = i.value; conta(); } });
       i.value = est[chave];
@@ -60,8 +109,7 @@ export async function montarTela(el, adaptador) {
       est.quantidade = i.value = String(Math.max(1, (Number.isInteger(n) ? n : 1) + d));
       conta();
     };
-    const sel = h("select", { id: "pc-peca", onchange: () => { escolher(sel.value); calculadora(); } },
-      h("option", { value: "" }, "Outra peça (digitar)"), dados.pecas.map((p) => h("option", { value: p.slug, selected: p.slug === est.peca }, p.nome || p.slug)));
+    const sel = lista("Peça", [["", "Outra peça (digitar)"], ...dados.pecas.map((p) => [p.slug, p.nome || p.slug])], est.peca, (v) => { escolher(v); calculadora(); });
     const p = peca();
     const lucroPadrao = dados.custos.lucro_pct?.valor;
 
@@ -73,7 +121,7 @@ export async function montarTela(el, adaptador) {
         outros: vazio(est.outros) ? undefined : P.lerNumero(est.outros), outros_nome: est.outros_nome.trim() || undefined };
       const q = Number.isInteger(ent.quantidade) ? ent.quantidade : 1, tam = est.tamanho || P.tamanhoPara(q);
       caixas.replaceChildren(...["P", "M", "G"].map((t) => h("button", { type: "button", "aria-pressed": String(t === tam),
-        onclick: () => { est.tamanho = t === P.tamanhoPara(q) ? "" : t; conta(); } }, t)));
+        onpointerdown: () => segurar(t), onclick: () => { if (segurou) return (segurou = false); est.tamanho = t === P.tamanhoPara(q) ? "" : t; conta(); } }, t)));
       el.querySelectorAll(".pc-campo.erro").forEach((c) => c.classList.remove("erro"));
       atual = null;
       let r;
@@ -134,12 +182,12 @@ export async function montarTela(el, adaptador) {
 
     el.replaceChildren(...[
       h("section.pc-cartao.pc-entradas", {},
-        h("label.pc-campo.largo", {}, h("span", {}, "Peça"), sel),
+        h("div.pc-campo.largo", {}, h("span", {}, "Peça"), sel),
         p && p.pode_vender !== "sim" && h("p.pc-aviso.largo", {}, "Esta peça ainda não pode ser anunciada: falta confirmar a licença na ficha."),
         h("div.pc-campo", { "data-campo": "quantidade" }, h("label", { for: "pc-quantidade" }, "Quantidade"),
           h("div.pc-passo", {}, h("button", { type: "button", "aria-label": "Menos uma", onclick: passo(-1) }, "−"),
             entrada("quantidade", "", { inputmode: "numeric" }).lastChild, h("button", { type: "button", "aria-label": "Mais uma", onclick: passo(1) }, "+"))),
-        h("div.pc-campo", {}, h("span", {}, "Caixa"), caixas),
+        h("div.pc-campo.pc-caixa", {}, h("span", {}, "Caixa (segure para ver)"), caixas, ficha),
         entrada("gramas", "Peso por peça, em gramas"), entrada("tempo", "Tempo por peça", { placeholder: "4h49", inputmode: "text" }),
         entrada("lucro", "Lucro, %", { placeholder: br(lucroPadrao) }), entrada("outros", "Outros, R$", { placeholder: "0" }),
         h("div.largo", {}, entrada("outros_nome", "O que é esse outro custo", { inputmode: "text", placeholder: "tinta, ímã…", maxlength: 60 }))),
@@ -168,24 +216,29 @@ export async function montarTela(el, adaptador) {
         const is = Object.entries(P.PARTES).map(([k, r]) => [k, r, caixa(c.valor[k], r)]);
         campos = is.map(([, r, i]) => h("label.pc-campo", {}, h("span", {}, r), i));
         ler = () => Object.fromEntries(is.map(([k, , i]) => [k, P.lerNumero(i.value)]));
+      } else if (P.CAIXAS.includes(chave)) {
+        const is = Object.entries(P.LADOS).map(([k, r]) => [k, r, caixa(c.valor[k], r)]);
+        campos = h("div.pc-faixa", {}, is.map(([, r, i]) => h("label.pc-campo", {}, h("span", {}, r), i)));
+        ler = () => Object.fromEntries(is.map(([k, , i]) => [k, P.lerNumero(i.value)]));
       } else {
         const is = c.valor.map((f) => [f.ate === null ? null : caixa(f.ate, "até"), caixa(f.pct, "%"), caixa(f.fixo, "fixo")]);
         campos = is.map(([ate, pct, fixo]) => h("div.pc-faixa", {}, h("label.pc-campo", {}, h("span", {}, ate ? "Até R$" : "Acima disso"), ate || h("i", {}, "–")),
           h("label.pc-campo", {}, h("span", {}, "%"), pct), h("label.pc-campo", {}, h("span", {}, "+ R$ fixo"), fixo)));
         ler = () => is.map(([ate, pct, fixo]) => ({ ate: ate ? P.lerNumero(ate.value) : null, pct: P.lerNumero(pct.value), fixo: P.lerNumero(fixo.value) }));
       }
-      const origem = h("select", { "aria-label": `${nome}: origem` }, P.ORIGENS.map((o) => h("option", { selected: o === c.origem }, o)));
       const msg = h("p.pc-msg", { role: "status" }), b = h("button", { type: "submit", disabled: true }, "Salvar");
+      const origem = lista(`${nome}: origem`, P.ORIGENS.map((o) => [o, o]), c.origem, () => { b.disabled = false; msg.textContent = ""; });
+      origem.classList.add("sobe");
       const form = h(`form.pc-custo${chave === "shopee" ? ".largo" : ""}`, {
-        oninput: (e) => { b.disabled = false; msg.textContent = ""; if (e.target !== origem && origem.value === "estimativa") origem.value = "informado"; },
+        oninput: () => { b.disabled = false; msg.textContent = ""; if (origem.valor === "estimativa") origem.por("informado"); },
         onsubmit: async (e) => {
           e.preventDefault();
           const valor = ler(), erro = P.validarCusto(chave, valor);
           if (erro) return (msg.textContent = erro);
           b.disabled = true;
           try {
-            const novo = await adaptador.salvarCusto(chave, valor, origem.value);
-            dados.custos[chave] = { ...c, valor, origem: origem.value, ...novo };
+            const novo = await adaptador.salvarCusto(chave, valor, origem.valor);
+            dados.custos[chave] = { ...c, valor, origem: origem.valor, ...novo };
             msg.textContent = "Salvo. Vale no chat, no painel e no celular.";
             data.textContent = editados();
           } catch (x) { b.disabled = false; msg.textContent = `Não salvou: ${x.message}`; }

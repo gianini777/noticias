@@ -5,8 +5,10 @@ export const ORIGENS = ["medido", "conta de luz", "estimativa", "informado"];
 export const NUMEROS = ["filamento_kg", "potencia_kw", "kwh", "maquina_hora", "falha_pct", "trabalho_hora", "trabalho_min",
   "trabalho_min_extra", "lucro_pct", "frete_P", "frete_M", "frete_G"];
 export const EMBALAGENS = ["embalagem_P", "embalagem_M", "embalagem_G"];
+export const CAIXAS = ["caixa_P", "caixa_M", "caixa_G"];   // medidas em cm; só informam, não entram na conta
+export const LADOS = { c: "Comprimento", l: "Largura", a: "Altura" };
 export const PARTES = { caixa: "Caixa", protecao: "Proteção", fita: "Fita", etiqueta: "Etiqueta" };
-export const CHAVES = [...NUMEROS, ...EMBALAGENS, "shopee"];
+export const CHAVES = [...NUMEROS, ...EMBALAGENS, ...CAIXAS, "shopee"];
 
 export class ErroEntrada extends Error {
   constructor(campo, msg) { super(msg); this.campo = campo; }
@@ -61,6 +63,7 @@ export function validarCusto(chave, valor) {
   const n = (v, max = 1e5) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max;
   if (NUMEROS.includes(chave)) return n(valor) ? "" : "Precisa ser um número de zero para cima.";
   if (EMBALAGENS.includes(chave)) return valor && Object.keys(valor).length === 4 && Object.keys(PARTES).every((p) => n(valor[p])) ? "" : "Preencha as 4 partes da embalagem.";
+  if (CAIXAS.includes(chave)) return valor && Object.keys(valor).length === 3 && Object.keys(LADOS).every((k) => n(valor[k], 200) && valor[k] > 0) ? "" : "Preencha os 3 lados, em cm.";
   if (chave === "shopee") {
     const ok = Array.isArray(valor) && valor.length > 0 && valor.length <= 10 && valor.every((f, i) => n(f.pct, 90) && n(f.fixo)
       && (i === valor.length - 1 ? f.ate === null : n(f.ate) && f.ate > (valor[i - 1]?.ate ?? 0)));
