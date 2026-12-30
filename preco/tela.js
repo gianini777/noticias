@@ -1,5 +1,5 @@
 // Tela da calculadora, a mesma no painel e no celular. Sem valores de custo: tudo vem do adaptador.
-// adaptador = { carregar() -> {custos, pecas, copia_de?}, salvarCusto(chave, valor, origem), salvarCalculo(c), mudou?() }
+// adaptador = { carregar() -> {custos, pecas, filamentos?, rolos?, copia_de?}, salvarCusto(chave, valor, origem), salvarCalculo(c), mudou?() }
 // copia_de: data ISO quando os dados são a última cópia guardada (sem internet).
 import * as P from "./preco.js";
 
@@ -110,21 +110,44 @@ export async function montarTela(el, adaptador) {
   el.classList.add("preco");
   let dados = null, atual = null, ocupado = false;
   const filtro = { texto: "", tipo: "", abertos: new Set() };
-  const est = { peca: "", quantidade: "1", tamanho: "", gramas: "", tempo: "", lucro: "", outros: "", outros_nome: "", cobrar: "", aberta: false };
+  // cores: uma por filamento; com uma só, as gramas são as do campo de peso. filamento "" = sem escolher
+  const est = { cores: [{ filamento: "", gramas: "" }], peca: "", quantidade: "1", tamanho: "", gramas: "", tempo: "", lucro: "", outros: "", outros_nome: "", cobrar: "", aberta: false };
 
   const falha = (e) => el.replaceChildren(h("div.pc-vazio", { role: "alert" }, h("p", {}, e.message ? e.message[0].toUpperCase() + e.message.slice(1) : "Não consegui ler os custos."), h("button", { onclick: iniciar }, "Tentar de novo")));
   async function iniciar() {
     if (!dados) el.replaceChildren(h("div.pc-vazio", {}, "Carregando custos…"));
-    try { dados = await adaptador.carregar(); } catch (e) { return falha(e); }
+    try { dados = { filamentos: [], rolos: [], ...await adaptador.carregar() }; } catch (e) { return falha(e); }
     if (!est.peca && !est.gramas) escolher(dados.pecas.find((p) => p.gramas && p.minutos)?.slug || "");
+    else if (peca() && intactas()) escolher(est.peca);  // a ficha pode ter mudado; o que foi digitado fica
     calculadora();
   }
   const peca = () => dados.pecas.find((p) => p.slug === est.peca);
+  let daFicha = "";  // peso, tempo e cores como vieram da ficha, para saber se alguém editou
+  const medidas = () => JSON.stringify([est.tempo, est.cores.length > 1 ? "" : est.gramas, est.cores.map((c) => (est.cores.length > 1 ? c : c.filamento))]);
+  const intactas = () => medidas() === daFicha;
   function escolher(slug) {
     est.peca = slug;
-    const p = peca();
-    est.gramas = p?.gramas ? br(p.gramas) : "";
+    const p = peca(), cores = p?.por_cor?.length ? p.por_cor : null;
+    const gramas = cores?.length === 1 ? cores[0].gramas : p?.gramas;  // com uma cor, valem as gramas dela, como no chat
+    est.gramas = gramas ? br(gramas) : "";
     est.tempo = p?.minutos ? P.tempo(p.minutos) : "";
+    est.cores = cores ? cores.map((c) => ({ filamento: c.filamento, gramas: br(c.gramas) })) : [{ filamento: "", gramas: "" }];
+    daFicha = medidas();
+  }
+  /** Peça de uma cor sem filamento escolhido segue na conta simples, pelo custo "Filamento". */
+  function porCor() {
+    const varias = est.cores.length > 1;
+    if (!varias && !est.cores[0].filamento) return undefined;
+    return P.coresDaPeca(est.cores.map((c) => ({ filamento: c.filamento, gramas: P.lerNumero(varias ? c.gramas : est.gramas) })), dados.filamentos, dados.rolos, dados.custos);
+  }
+  function opcoesDeFilamento() {
+    const kg = dados.custos.filamento_kg?.valor, preco = (v) => `${P.reais(v)}/kg`;
+    const fora = est.cores.map((c) => c.filamento).filter((s) => s && !dados.filamentos.some((f) => f.slug === s));
+    return [["", `Sem escolher (${kg === undefined ? "" : `${preco(kg)}, `}${dados.custos.filamento_kg?.origem ?? "sem custo"})`],
+      ...dados.filamentos.map((f) => {
+        const p = P.precoKg(dados.rolos.filter((r) => r.filamento === f.slug), kg);
+        return [f.slug, `${f.nome}${f.cor_peca && !f.nome.includes(f.cor_peca) ? `, sai ${f.cor_peca}` : ""}: ${preco(p.valor)}${p.origem === "estimativa" ? " (estimativa)" : ""}`];
+      }), ...[...new Set(fora)].map((s) => [s, `${s} (fora do catálogo)`])];
   }
   const aviso = () => dados.copia_de && h("p.pc-aviso", { role: "status" }, `Sem conexão. Custos guardados em ${quando(dados.copia_de)}.`);
   const editados = () => {
@@ -164,12 +187,24 @@ export async function montarTela(el, adaptador) {
       conta();
     };
     const sel = seletor(dados.pecas, est.peca, filtro, (v) => { escolher(v); calculadora(); });
-    const p = peca();
+    const p = peca(), varias = est.cores.length > 1, opcoes = opcoesDeFilamento();
+    const peso = entrada("gramas", varias ? "Peso, soma das cores" : "Peso por peça, em gramas", { readonly: varias });
+    const filamentos = !varias && opcoes.length < 2 ? null : h("div.pc-campo.largo.pc-cores", {}, h("span", {}, varias ? "Filamentos e gramas de cada um" : "Filamento"), est.cores.map((c, n) => {
+      const l = lista(varias ? `Filamento ${n + 1}` : "Filamento", opcoes, c.filamento, (v) => { c.filamento = v; conta(); });
+      if (!varias) return l;
+      const g = h("input", { autocomplete: "off", inputmode: "decimal", "aria-label": `Gramas do filamento ${n + 1}`, oninput: () => { c.gramas = g.value; conta(); } });
+      g.value = c.gramas;
+      return h("div.pc-cor", {}, l, g);
+    }));
     const lucroPadrao = dados.custos.lucro_pct?.valor;
 
     function conta() {
       msg.textContent = "";
       const vazio = (t) => String(t).trim() === "";
+      if (varias) {
+        const t = P.centavos(est.cores.reduce((a, c) => a + P.lerNumero(c.gramas), 0));
+        est.gramas = peso.lastChild.value = Number.isFinite(t) ? br(t) : "";
+      }
       const ent = { gramas: P.lerNumero(est.gramas), minutos: P.lerTempo(est.tempo), quantidade: P.lerNumero(est.quantidade),
         tamanho: est.tamanho || undefined, lucro_pct: vazio(est.lucro) ? undefined : P.lerNumero(est.lucro),
         outros: vazio(est.outros) ? undefined : P.lerNumero(est.outros), outros_nome: est.outros_nome.trim() || undefined };
@@ -179,7 +214,7 @@ export async function montarTela(el, adaptador) {
       el.querySelectorAll(".pc-campo.erro").forEach((c) => c.classList.remove("erro"));
       atual = null;
       let r;
-      try { r = P.calcular(ent, dados.custos); } catch (e) {
+      try { const cores = porCor(); if (cores) ent.por_cor = cores; r = P.calcular(ent, dados.custos); } catch (e) {
         if (!(e instanceof P.ErroEntrada)) throw e;
         const nome = { minutos: "tempo", lucro_pct: "lucro" }[e.campo] || e.campo;
         el.querySelector(`[data-campo="${nome}"]`)?.classList.add("erro");
@@ -242,7 +277,7 @@ export async function montarTela(el, adaptador) {
           h("div.pc-passo", {}, h("button", { type: "button", "aria-label": "Menos uma", onclick: passo(-1) }, "−"),
             entrada("quantidade", "", { inputmode: "numeric" }).lastChild, h("button", { type: "button", "aria-label": "Mais uma", onclick: passo(1) }, "+"))),
         h("div.pc-campo.pc-caixa", {}, h("span", {}, "Caixa (segure para ver)"), caixas, ficha),
-        entrada("gramas", "Peso por peça, em gramas"), entrada("tempo", "Tempo por peça", { placeholder: "4h49", inputmode: "text" }),
+        peso, entrada("tempo", "Tempo por peça", { placeholder: "4h49", inputmode: "text" }), filamentos,
         entrada("lucro", "Lucro, %", { placeholder: br(lucroPadrao) }), entrada("outros", "Outros, R$", { placeholder: "0" }),
         h("div.largo", {}, entrada("outros_nome", "O que é esse outro custo", { inputmode: "text", placeholder: "tinta, ímã…", maxlength: 60 }))),
       h("section.pc-cartao", {}, h("h3", {}, "Do que é feito o preço"), linhas),

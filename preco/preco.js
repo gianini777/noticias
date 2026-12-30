@@ -55,6 +55,25 @@ function campo(nome, v, rotulo, { zero = false, inteiro = false, max = 1e6 } = {
     throw new ErroEntrada(nome, `Confira ${rotulo}.`);
   return v;
 }
+/**
+ * R$/kg de um filamento, dados todos os rolos dele: o maior pago entre os em uso, senão entre os fechados,
+ * senão o da última compra (o preço da peça não pula quando o rolo acaba). De graça não conta: repor vai custar.
+ */
+export function precoKg(rolos, padrao) {
+  const pagos = rolos.filter((r) => r.preco > 0), de = (s) => pagos.filter((r) => r.situacao === s);
+  const ultima = de("acabou").sort((a, b) => String(b.comprado_em ?? "").localeCompare(String(a.comprado_em ?? "")) || b.id - a.id).slice(0, 1);
+  const kg = [de("em uso"), de("fechado"), ultima].find((l) => l.length)?.map((r) => r.preco / r.peso_nominal_g * 1000);
+  return kg ? { valor: centavos(Math.max(...kg)), origem: "preço pago" } : { valor: padrao, origem: "estimativa" };
+}
+
+/** [{filamento, gramas}] da ficha -> com nome e preço, para calcular(). */
+export function coresDaPeca(por_cor, filamentos, rolos, custos) {
+  return (por_cor || []).map(({ filamento, gramas }) => {
+    const p = precoKg((rolos || []).filter((r) => r.filamento === filamento), numero(custos, "filamento_kg"));
+    return { filamento, nome: (filamentos || []).find((f) => f.slug === filamento)?.nome ?? (filamento || "Filamento sem escolher"), gramas, preco_kg: p.valor, origem: p.origem };
+  });
+}
+
 /** Soma de itens medidos com itens estimados continua sendo estimativa. */
 const pior = (...o) => (o.includes("estimativa") ? "estimativa" : o.find((x) => x !== "medido") || "medido");
 
@@ -86,12 +105,15 @@ function shopee(sobra, faixas) {
 }
 
 /**
- * entrada: { gramas, minutos (por peça), quantidade, tamanho?, lucro_pct?, outros?, outros_nome? }
+ * entrada: { gramas (ou por_cor, de coresDaPeca, que manda no peso), minutos (por peça), quantidade, tamanho?, lucro_pct?, outros?, outros_nome? }
  * custos: { chave: { valor, origem } }
  */
 export function calcular(entrada, custos) {
   const q = campo("quantidade", entrada.quantidade ?? 1, "a quantidade", { inteiro: true, max: 1000 });
-  const gramas = campo("gramas", entrada.gramas, "o peso, em gramas") * q;
+  const cores = entrada.por_cor?.length ? entrada.por_cor : null;
+  for (const c of cores || []) { campo("gramas", c.gramas, `o peso de ${c.nome}, em gramas`); campo("filamento", c.preco_kg, `o preço de ${c.nome}`, { zero: true }); }
+  const gramas = cores ? null : campo("gramas", entrada.gramas, "o peso, em gramas") * q;
+  const peso = (g) => `${String(centavos(g)).replace(".", ",")} g`;
   const minutos = campo("minutos", entrada.minutos, "o tempo de impressão") * q;
   const outros = campo("outros", entrada.outros ?? 0, "o valor de outros", { zero: true });
   const lucroPct = campo("lucro_pct", entrada.lucro_pct ?? numero(custos, "lucro_pct"), "o lucro", { zero: true, max: 1000 });
@@ -107,7 +129,8 @@ export function calcular(entrada, custos) {
   const partes = Object.entries(PARTES).map(([k, nome]) => ({ nome, valor: centavos(emb[k]) }));
 
   const linhas = [
-    { id: "filamento", nome: `Filamento, ${String(centavos(gramas)).replace(".", ",")} g`, valor: centavos(gramas / 1000 * numero(custos, "filamento_kg")), origem: "medido" },
+    ...(cores ? cores.map((c) => ({ id: "filamento", nome: `${c.nome}, ${peso(c.gramas * q)}`, valor: centavos(c.gramas * q / 1000 * c.preco_kg), origem: c.origem }))
+      : [{ id: "filamento", nome: `Filamento, ${peso(gramas)}`, valor: centavos(gramas / 1000 * numero(custos, "filamento_kg")), origem: "medido" }]),
     { id: "energia", nome: `Energia, ${tempo(minutos)}`, valor: centavos(horas * numero(custos, "potencia_kw") * numero(custos, "kwh")), origem: de("kwh") },
     { id: "maquina", nome: "Desgaste da máquina", valor: centavos(horas * numero(custos, "maquina_hora")), origem: de("maquina_hora") },
   ];

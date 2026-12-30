@@ -15,6 +15,8 @@
 .preco .pc-campo { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; min-width: 0; }
 .preco .pc-campo > :is(span, label) { color: var(--muted); font-size: 14px; }
 .preco .pc-campo.erro input { border-color: var(--pc-ruim); }
+.preco .pc-cor { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 6px; }
+.preco input[readonly] { opacity: .7; }
 .preco .pc-passo, .preco .pc-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .preco .pc-passo input { text-align: center; padding: 0 4px; }
 .preco .pc-passo button { font-size: 22px; padding: 0; }

@@ -59,12 +59,14 @@ async function carregar() {
     const b = await banco();
     // o supabase-js insiste por vários segundos quando a rede some; depois de 5 s vale a cópia
     const demora = new Promise((_, nao) => setTimeout(() => nao(new Error("sem conexão.")), 5000));
-    const [custos, pecas] = (await Promise.race([demora, Promise.all([
+    const [custos, pecas, filamentos, rolos] = (await Promise.race([demora, Promise.all([
       b.from("mimo_custos").select("chave,valor,origem,nota,atualizado_em"),
-      b.from("mimo_pecas").select("slug,nome,pode_vender,gramas,minutos,assunto,tipo,tema,apelidos,miniatura,arquivos_3d").order("nome"),
+      b.from("mimo_pecas").select("slug,nome,pode_vender,gramas,minutos,assunto,tipo,tema,apelidos,miniatura,arquivos_3d,por_cor").order("nome"),
+      b.from("mimo_filamentos").select("slug,nome,marca,cor_peca,cor_rotulo").order("nome"),
+      b.from("mimo_rolos").select("id,filamento,preco,peso_nominal_g,situacao,comprado_em").order("id"),
     ])])).map(ver);
     if (!custos.length) throw Object.assign(new Error("Este e-mail não tem acesso aos custos."), { rede: false });
-    const d = { custos: Object.fromEntries(custos.map(({ chave, ...c }) => [chave, c])), pecas };
+    const d = { custos: Object.fromEntries(custos.map(({ chave, ...c }) => [chave, c])), pecas, filamentos, rolos };
     try { localStorage.setItem(GUARDADO, JSON.stringify({ quando: new Date().toISOString(), ...d })); } catch { /* sem espaço: segue sem cópia */ }
     return d;
   } catch (e) {
@@ -72,7 +74,7 @@ async function carregar() {
     let g = null;
     try { g = JSON.parse(localStorage.getItem(GUARDADO)); } catch { /* cópia estragada */ }
     if (!g) throw new Error("Sem conexão e sem custos guardados neste celular. Conecte para calcular.");
-    return { custos: g.custos, pecas: g.pecas, copia_de: g.quando };
+    return { custos: g.custos, pecas: g.pecas, filamentos: g.filamentos ?? [], rolos: g.rolos ?? [], copia_de: g.quando };
   }
 }
 
